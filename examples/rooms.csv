@@ -1,0 +1,4 @@
+room,previous,current,occupants,days_present,charged
+Room 1 (Asha),1200,1350,2,30,1500
+Room 2 (Ravi),800,910,1,30,
+Room 3 (Meena),450,520,3,15,

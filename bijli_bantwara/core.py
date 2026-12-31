@@ -77,6 +77,7 @@ class Result:
     warnings: list = field(default_factory=list)
     flat_rate: Decimal | None = None
     flat_collection: Decimal | None = None
+    period_days: int = 30
 
 
 ALIASES = {
@@ -115,8 +116,8 @@ def _room_from(row: dict, where: str) -> Room:
         raise InputError(f"{where}: readings cannot be negative")
     if room.occupants <= 0:
         raise InputError(f"{where}: occupants must be at least 1")
-    if room.days_present is not None and not (0 < room.days_present <= 31):
-        raise InputError(f"{where}: days_present must be 1-31")
+    if room.days_present is not None and not (0 < room.days_present <= 62):
+        raise InputError(f"{where}: days_present must be 1-62")
     return room
 
 
@@ -169,7 +170,21 @@ def _exact_paise(raw: list[Decimal], total: Decimal) -> list[Decimal]:
 def split_bill(rooms: list[Room], total_bill: Decimal,
                main_units: Decimal | None = None,
                meter_digits: int = 5,
-               flat_rate: Decimal | None = None) -> Result:
+               flat_rate: Decimal | None = None,
+               period_days: int = 30) -> Result:
+    """Split one bill. ``period_days`` is the billing-cycle length:
+    28 for February, 45 when the DISCOM reads late, and so on. A room
+    with no ``days_present`` is treated as present the whole period,
+    so the common-area split uses the real cycle length instead of
+    assuming every month has 30 days."""
+    if not isinstance(period_days, int) or not (1 <= period_days <= 62):
+        raise InputError("period days must be a whole number from 1 to 62")
+    for room in rooms:
+        if room.days_present is not None and room.days_present > period_days:
+            raise InputError(
+                f"{room.name}: days_present ({room.days_present}) is more "
+                f"than the billing period ({period_days} days) -- check "
+                "the days, or pass --period-days for a longer cycle")
     if total_bill <= 0:
         raise InputError("total bill must be more than zero")
     if main_units is not None and main_units <= 0:
@@ -209,8 +224,9 @@ def split_bill(rooms: list[Room], total_bill: Decimal,
                 room.share = room.own_cost = share
                 room.common_cost = Decimal(0)
             return _finish(rooms, total_bill, main_units, sub_units,
-                           common_units, rate, warnings, flat_rate)
-        weights = [r.occupants * (r.days_present or Decimal(30))
+                           common_units, rate, warnings, flat_rate,
+                           period_days)
+        weights = [r.occupants * (r.days_present or Decimal(period_days))
                    for r in rooms]
         weight_sum = sum(weights)
         common_cost_total = common_units * rate
@@ -234,15 +250,15 @@ def split_bill(rooms: list[Room], total_bill: Decimal,
         # Common shown as the balancing figure so own + common = share.
         room.common_cost = share - room.own_cost
     return _finish(rooms, total_bill, main_units, sub_units,
-                   common_units, rate, warnings, flat_rate)
+                   common_units, rate, warnings, flat_rate, period_days)
 
 
 def _finish(rooms, total_bill, main_units, sub_units, common_units,
-            rate, warnings, flat_rate) -> Result:
+            rate, warnings, flat_rate, period_days=30) -> Result:
     result = Result(total_bill=total_bill, main_units=main_units,
                     sub_units=sub_units, common_units=common_units,
                     rate=rate, rooms=rooms, warnings=warnings,
-                    flat_rate=flat_rate)
+                    flat_rate=flat_rate, period_days=period_days)
     if flat_rate is not None:
         result.flat_collection = (flat_rate * sub_units).quantize(CENT)
         if result.flat_collection > total_bill:
@@ -257,3 +273,23 @@ def _finish(rooms, total_bill, main_units, sub_units, common_units,
                 f"{room.name}: charged Rs {room.charged}, fair share is "
                 f"Rs {room.share} (Rs {room.charged - room.share} extra).")
     return result
+
+
+def _plain(value: Decimal) -> str:
+    """Decimal without trailing zeros: 1350.00 -> '1350', 12.50 -> '12.5'."""
+    return format(value.normalize(), "f")
+
+
+def next_rooms_csv(rooms: list[Room]) -> str:
+    """Next month's rooms file: this month's current reading becomes
+    next month's previous, so nobody retypes readings (and mistypes
+    one) every month. ``current``, ``days_present`` and ``charged``
+    are left blank to fill in; occupants carry over."""
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["room", "previous", "current", "occupants",
+                     "days_present", "charged"])
+    for room in rooms:
+        writer.writerow([room.name, _plain(room.current), "",
+                         _plain(room.occupants), "", ""])
+    return out.getvalue()

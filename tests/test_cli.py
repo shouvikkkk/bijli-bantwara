@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -35,6 +36,23 @@ class TestCli(unittest.TestCase):
     def test_missing_file_is_error_2(self):
         p = run("split", "nope.csv", "--total-bill", "100")
         self.assertEqual(p.returncode, 2)
+
+
+    def test_period_days_and_next_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            nxt = Path(tmp) / "next.csv"
+            p = run("split", "examples/rooms.csv", "--total-bill", "3240",
+                    "--main-units", "360", "--period-days", "45",
+                    "--next-file", str(nxt))
+            self.assertIn("Billing period: 45 days", p.stdout)
+            self.assertIn("Room 1 (Asha),1350,,2,,", nxt.read_text())
+
+    def test_days_over_period_is_error_2(self):
+        # Example file has 30 days_present; a 28-day period rejects it.
+        p = run("split", "examples/rooms.csv", "--total-bill", "3240",
+                "--main-units", "360", "--period-days", "28")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("more than the billing period", p.stderr)
 
 
 if __name__ == "__main__":

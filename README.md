@@ -101,6 +101,14 @@ people × days rule doing its job.
 - `--flat-rate R` — check a landlord's flat Rs/unit against the bill.
 - `--meter-digits N` — digits on your sub-meters (default 5), used
   when a meter rolls over past 99999.
+- `--period-days N` — days in this billing cycle (default 30). Use
+  28 for February, or 45 when the meter was read late: a room with
+  no `days_present` counts as present the whole cycle, and
+  `days_present` longer than the cycle is rejected instead of
+  quietly skewing the common-area split.
+- `--next-file FILE` — also write next month's rooms file, with this
+  month's current readings already filled in as `previous`. Next
+  month you only type the new current readings.
 - `--format json` — machine-readable output.
 - `--out FILE` — also save the report to a file (handy to paste into
   the house WhatsApp group).
@@ -134,9 +142,10 @@ shown, flat-rate over-collection named, total exact to the paise.
 python -m unittest discover -s tests
 ```
 
-20 tests: Indian money formats, CSV aliases, rollover, exact-paise
+27 tests: Indian money formats, CSV aliases, rollover, exact-paise
 sums, common split by person-days, sub-exceeds-main, flat-rate
-over-collection, and the CLI end to end.
+over-collection, billing-period lengths (February, late readings),
+next month's file round-trip, and the CLI end to end.
 
 MIT licensed. Made for houses that would rather split a bill than
 argue about one.

@@ -5,7 +5,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from .core import InputError, load_rooms, parse_money, parse_number, split_bill
+from .core import (InputError, load_rooms, next_rooms_csv,
+                   parse_money, parse_number, split_bill)
 from .report import render_json, render_text
 
 TEMPLATE = """room,previous,current,occupants,days_present,charged
@@ -34,6 +35,12 @@ def main(argv=None) -> int:
                    help="landlord's flat Rs/unit, to check over-collection")
     p.add_argument("--format", choices=["text", "json"], default="text")
     p.add_argument("--out", help="write the report to this file too")
+    p.add_argument("--period-days", type=int, default=30,
+                   help="days in this billing cycle (28 for February, "
+                        "45 if the meter was read late; default 30)")
+    p.add_argument("--next-file",
+                   help="also write next month's rooms file here, with "
+                        "this month's current readings as previous")
 
     sub.add_parser("template", help="print a blank rooms file to fill in")
 
@@ -51,6 +58,7 @@ def main(argv=None) -> int:
             meter_digits=args.meter_digits,
             flat_rate=(parse_money(args.flat_rate)
                        if args.flat_rate else None),
+            period_days=args.period_days,
         )
     except (InputError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -59,6 +67,17 @@ def main(argv=None) -> int:
     sys.stdout.write(text)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
+    if args.next_file:
+        try:
+            Path(args.next_file).write_text(next_rooms_csv(rooms),
+                                            encoding="utf-8")
+        except OSError as exc:
+            print(f"error: could not write next file: {exc}",
+                  file=sys.stderr)
+            return 2
+        print(f"Next month's file written to {args.next_file} -- "
+              "fill in the current readings when the bill comes.",
+              file=sys.stderr)
     return 1 if result.warnings else 0
 
 

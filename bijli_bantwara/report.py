@@ -12,6 +12,8 @@ def _rs(value: Decimal) -> str:
 def render_text(result) -> str:
     lines = ["Bijli bantwara -- fair split of one electricity bill", ""]
     lines.append(f"Total bill: {_rs(result.total_bill)}")
+    if getattr(result, "period_days", 30) != 30:
+        lines.append(f"Billing period: {result.period_days} days")
     if result.main_units is not None:
         lines.append(f"Main meter: {result.main_units} units | "
                      f"sub-meters together: {result.sub_units} units | "
@@ -66,6 +68,7 @@ def render_json(result) -> str:
             "rolled_over": r.rolled_over,
         } for r in result.rooms],
         "shares_total": num(sum(r.share for r in result.rooms)),
+        "period_days": getattr(result, "period_days", 30),
         "flat_rate": num(result.flat_rate),
         "flat_collection": num(result.flat_collection),
         "warnings": result.warnings,
